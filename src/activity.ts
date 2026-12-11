@@ -19,6 +19,23 @@ function getEditorName(): string {
     return vscode.env.appName || "Visual Studio Code";
 }
 
+/** Turns a simple glob (`**`, `*`, `?`) or plain substring into a case-insensitive matcher on a file path. */
+function toMatcher(pattern: string): RegExp {
+    const escaped = pattern
+        .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+        .replace(/\*\*/g, "\u0000")
+        .replace(/\*/g, "[^/\\\\]*")
+        .replace(/\?/g, "[^/\\\\]")
+        .replace(/\u0000/g, ".*");
+    return new RegExp(escaped, "i");
+}
+
+/** True when the file matches one of the user's `ignoredPaths` patterns (its name is then never shared). */
+function isIgnored(filePath: string, patterns: string[]): boolean {
+    const normalized = filePath.replace(/\\/g, "/");
+    return patterns.some((p) => p.trim() && toMatcher(p.trim().replace(/\\/g, "/")).test(normalized));
+}
+
 /** Count the errors + warnings reported across the whole workspace. */
 function countProblems(): number {
     let count = 0;
@@ -50,6 +67,7 @@ export function getCurrentActivity(startedAt: number): RpcActivityPayload {
     const showFileType = config.get<boolean>("showFileType", true);
     const showLineNumber = config.get<boolean>("showLineNumber", false);
     const showProblems = config.get<boolean>("showProblems", false);
+    const ignoredPaths = config.get<string[]>("ignoredPaths", []);
 
     const editor = vscode.window.activeTextEditor;
 
@@ -59,6 +77,10 @@ export function getCurrentActivity(startedAt: number): RpcActivityPayload {
     }
 
     const doc = editor.document;
+    if (isIgnored(doc.fileName, ignoredPaths)) {
+        // Private file: share only that the editor is in use.
+        return { type: "using", name: getEditorName(), details: "Working on a private file", startedAt };
+    }
     const fileName = doc.fileName.split(/[\\/]/).pop() || "Untitled";
 
     // Primary segment — the file name (carries the extension the webapp uses to
