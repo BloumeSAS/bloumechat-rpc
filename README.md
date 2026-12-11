@@ -100,8 +100,10 @@ That's it. Your BloumeChat profile now shows **your editor** (VS Code, Cursor, W
 | `bloumechatRpc.showFileType` | `boolean` | `true` | Show the file-type / language icon for the current file |
 | `bloumechatRpc.showLineNumber` | `boolean` | `false` | Show the cursor position (line:column) |
 | `bloumechatRpc.showProblems` | `boolean` | `false` | Show the number of problems (errors + warnings) |
+| `bloumechatRpc.ignoredPaths` | `string[]` | `[]` | Files whose name is never shared (globs like `**/secrets/**`, `.env*`, or plain text) |
+| `bloumechatRpc.hideSensitive` | `string[]` | `[]` | Categories to hide automatically: `EMAIL`, `BANKING`, `HEALTH`, `ADULT` |
 
-> ℹ️ The WebSocket endpoint is hardcoded to `wss://api.bloumechat.com` and cannot be changed.
+> ℹ️ The WebSocket endpoint (`wss://api.bloumechat.com`) and the HTTP API (`https://bloumechat.com/api/v3/rpc`) are hardcoded and cannot be changed.
 
 ### Status bar control
 
