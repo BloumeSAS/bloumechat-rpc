@@ -5,6 +5,17 @@ All notable changes to the **BloumeChat RPC** extension are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-12-11
+
+### Added
+- **BloumeChat RPC API v3**: the extension now talks to the new, faster `v3/rpc` API.
+- **Instant token validation**: the token is checked over HTTP on start. A wrong or regenerated token is reported immediately (with an *Open Settings* button) instead of retrying forever, and the status bar tooltip shows the account you are connected as.
+- `bloumechatRpc.ignoredPaths`: glob patterns / text for files whose name must never be shared.
+- `bloumechatRpc.hideSensitive`: automatically hide activity matching sensitive categories (email, banking, health, adult) using BloumeChat's keyword lists and AI check.
+
+### Changed
+- **Faster, lighter updates**: identical activity is no longer re-sent, updates respect the server's 10 s limit, and the debounce was reduced from 5 s to 3 s.
+
 ## [1.2.0] - 2026-06-19
 
 ### Added
