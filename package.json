@@ -2,7 +2,7 @@
   "name": "bloumechat-rpc",
   "displayName": "BloumeChat RPC",
   "description": "Show your editor activity (VS Code, Cursor, Windsurf, Antigravity, VSCodium…) on BloumeChat in real time.",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "publisher": "BloumeSAS",
   "license": "SEE LICENSE IN LICENSE",
   "icon": "icon.png",
@@ -102,6 +102,18 @@
           "type": "boolean",
           "default": false,
           "markdownDescription": "Show the number of **problems** (errors + warnings) in your workspace"
+        },
+        "bloumechatRpc.ignoredPaths": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "markdownDescription": "Files whose **name is never shared**. Glob patterns (`**`, `*`, `?`) or plain text matched against the file path, e.g. `**/secrets/**`, `.env*`, `clients/`. A matching file shows as *Working on a private file*."
+        },
+        "bloumechatRpc.hideSensitive": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["EMAIL", "BANKING", "HEALTH", "ADULT"] },
+          "default": [],
+          "markdownDescription": "Sensitive categories to **hide automatically**. BloumeChat checks your activity against its keyword lists, then an AI check, and shows *Working on a private project* instead when it matches."
         }
       }
     }
