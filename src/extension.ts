@@ -1,13 +1,21 @@
 import * as vscode from "vscode";
 import { BloumeRpcClient, RpcStatus } from "./client";
 import { getCurrentActivity } from "./activity";
+import type { RpcActivityPayload } from "./activity";
+import { fetchSession, isActivityAllowed, SensitiveCategory } from "./api";
 
 let client: BloumeRpcClient | null = null;
 let statusBar: vscode.StatusBarItem;
 let debounceTimer: NodeJS.Timeout | null = null;
 let startedAt: number = Date.now();
 let currentStatus: RpcStatus = "disconnected";
-const DEBOUNCE_MS = 5000;
+const DEBOUNCE_MS = 3000;
+/** The server accepts one activity update per 10 s — never send faster than that. */
+const MIN_INTERVAL_MS = 10_000;
+let lastSentAt = 0;
+let lastSentKey = "";
+let accountLabel = "";
+let sendSeq = 0;
 
 function getConfig() {
     const cfg = vscode.workspace.getConfiguration("bloumechatRpc");
@@ -16,6 +24,7 @@ function getConfig() {
         token: cfg.get<string>("token", ""),
         showLineNumber: cfg.get<boolean>("showLineNumber", false),
         showProblems: cfg.get<boolean>("showProblems", false),
+        hideSensitive: cfg.get<SensitiveCategory[]>("hideSensitive", []),
     };
 }
 
@@ -28,7 +37,7 @@ function updateStatusBar(): void {
     switch (currentStatus) {
         case "connected":
             statusBar.text = "$(broadcast) BloumeChat";
-            statusBar.tooltip = "BloumeChat RPC — Connected. Click to reconnect or stop.";
+            statusBar.tooltip = `BloumeChat RPC — Connected${accountLabel ? ` as ${accountLabel}` : ""}. Click to reconnect or stop.`;
             statusBar.backgroundColor = undefined;
             break;
         case "connecting":
@@ -59,12 +68,34 @@ function setStatus(status: RpcStatus): void {
 function scheduleUpdate(): void {
     if (!client) return;
     if (debounceTimer) clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(sendActivity, DEBOUNCE_MS);
+    // Debounce, but never fire sooner than MIN_INTERVAL_MS after the previous send.
+    const wait = Math.max(DEBOUNCE_MS, lastSentAt + MIN_INTERVAL_MS - Date.now());
+    debounceTimer = setTimeout(sendActivity, wait);
 }
 
-function sendActivity(): void {
+function keyOf(a: RpcActivityPayload): string {
+    return `${a.type}|${a.name}|${a.details ?? ""}`;
+}
+
+async function sendActivity(): Promise<void> {
     if (!client) return;
-    client.setActivity(getCurrentActivity(startedAt));
+    const cfg = getConfig();
+    let activity = getCurrentActivity(startedAt);
+    const seq = ++sendSeq;
+
+    // Optional privacy filter: ask the server (keywords, then AI) whether this activity is sensitive.
+    if (cfg.hideSensitive.length > 0 && activity.details) {
+        const allowed = await isActivityAllowed(cfg.token, { name: activity.name, details: activity.details, categories: cfg.hideSensitive });
+        if (seq !== sendSeq || !client) return; // a newer update superseded this one
+        if (!allowed) activity = { type: "using", name: activity.name, details: "Working on a private project", startedAt };
+    }
+
+    // Skip no-op updates (same activity as the last one sent).
+    const key = keyOf(activity);
+    if (key === lastSentKey && client.connected) return;
+    lastSentKey = key;
+    lastSentAt = Date.now();
+    client.setActivity(activity);
 }
 
 // ---------------------------------------------------------------------------
@@ -98,8 +129,28 @@ function start(): void {
 
     client?.disconnect();
     startedAt = Date.now();
-    client = new BloumeRpcClient(cfg.token, setStatus);
-    client.connect();
+    lastSentKey = "";
+    lastSentAt = 0;
+    accountLabel = "";
+    const instance = new BloumeRpcClient(cfg.token, setStatus);
+    client = instance;
+    setStatus("connecting");
+
+    // Validate the token over HTTP first: a wrong token is reported at once instead of retrying forever.
+    void fetchSession(cfg.token).then((result) => {
+        if (client !== instance) return; // stopped or restarted meanwhile
+        if (result.kind === "invalid") {
+            stop();
+            vscode.window
+                .showErrorMessage("BloumeChat RPC: this RPC token is invalid or was regenerated. Copy the current one from BloumeChat → Settings → Desktop.", "Open Settings")
+                .then((choice) => {
+                    if (choice === "Open Settings") vscode.commands.executeCommand("workbench.action.openSettings", "bloumechatRpc.token");
+                });
+            return;
+        }
+        if (result.kind === "ok") accountLabel = `${result.session.user.name}#${result.session.user.tag ?? "0000"}`;
+        instance.connect();
+    });
 }
 
 function stop(): void {
